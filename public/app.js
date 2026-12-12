@@ -59,3 +59,31 @@ document.addEventListener('click',e=>{if(!e.target.closest('.stackMenuWrap'))doc
   },{passive:false});
   document.addEventListener('pointercancel',cleanup);
 })();
+
+// Board color themes. These affect the board and stack backgrounds while cards stay white.
+const boardThemes=[
+  {id:'sand',name:'Sand',board:'#f4f1ea',stack:'#e7e2d8'},
+  {id:'sage',name:'Sage',board:'#eef1e8',stack:'#d9e0cf'},
+  {id:'bluegray',name:'Blue gray',board:'#eef2f4',stack:'#d8e0e5'},
+  {id:'rose',name:'Dusty rose',board:'#f5efef',stack:'#e8dada'},
+  {id:'warmgray',name:'Warm gray',board:'#f2f1ef',stack:'#dedbd6'},
+  {id:'clay',name:'Clay',board:'#f4eee9',stack:'#e6d6ca'}
+];
+function applyBoardTheme(id){
+  const t=boardThemes.find(x=>x.id===id)||boardThemes[0];
+  document.documentElement.style.setProperty('--board-bg',t.board);
+  document.documentElement.style.setProperty('--stack-bg',t.stack);
+  document.documentElement.style.setProperty('--header-bg',t.stack);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content',t.board);
+  localStorage.setItem('miniboard-theme',t.id);
+  document.querySelectorAll('.colorChoice').forEach(b=>b.classList.toggle('selected',b.dataset.theme===t.id));
+}
+function renderColorPalette(){
+  const root=$('#colorPalette'); if(!root)return;
+  const current=localStorage.getItem('miniboard-theme')||'sand';
+  root.innerHTML=boardThemes.map(t=>`<button type="button" class="colorChoice${t.id===current?' selected':''}" data-theme="${t.id}" title="${t.name}" aria-label="${t.name}" style="--choice-board:${t.board};--choice-stack:${t.stack}"></button>`).join('');
+  root.querySelectorAll('.colorChoice').forEach(btn=>btn.onclick=e=>{e.stopPropagation();applyBoardTheme(btn.dataset.theme)});
+}
+applyBoardTheme(localStorage.getItem('miniboard-theme')||'sand');
+renderColorPalette();
+$('#colorsButton').onclick=e=>{e.stopPropagation();$('#colorPalette').classList.toggle('open')};
