@@ -133,3 +133,21 @@
 
 .stackMenuPopup .stackDelete{display:block;background:transparent;color:#b42318;padding:7px 12px;text-align:left;width:100%;border:0;border-radius:6px;}
 .stackMenuPopup .stackDelete:hover{background:#fff0ee;}
+
+/* Unified drag behavior: pointer events handle mouse and touch. */
+.card,.stack,.stackHead,.stackTitle{-webkit-user-drag:none}
+.card,.stackHead{-webkit-user-select:none;user-select:none}
+.stackTitle{-webkit-user-select:text;user-select:text}
+.card{touch-action:pan-x}
+.stackHead,.stackTitle{touch-action:pan-y}
+.card,.stackHead{cursor:grab}
+.card.dragging,.stack.dragging .stackHead{cursor:grabbing}
+.cardDropMarker{display:none;position:absolute;left:2px;right:2px;height:0;border-top:3px dashed #222;z-index:50;pointer-events:none}
+.cardDropMarker.show{display:block}
+.stackDropMarker{display:none;position:absolute;top:16px;bottom:16px;width:0;border-left:3px dashed #222;z-index:50;pointer-events:none}
+.stackDropMarker.show{display:block}
+
+/* Make stacks easy to grab without sacrificing click-to-edit on the title. */
+.stackGrab{flex:0 0 auto;color:#8a857c;font-weight:700;letter-spacing:-2px;padding:6px 4px 6px 1px;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none}
+.stack.dragging .stackGrab{cursor:grabbing}
+.stackHead{min-height:36px}

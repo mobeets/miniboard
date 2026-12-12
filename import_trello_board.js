@@ -7,7 +7,7 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 function usage() {
-  console.log(`Usage:\n  node import_trello_once.js /path/to/trello.json [data_dir]\n\nExamples:\n  node import_trello_once.js ~/Downloads/watts-house.json\n  node import_trello_once.js ~/Downloads/watts-house.json ./data\n\nThe default data_dir is ./data next to this script.`);
+  console.log(`Usage:\n  node import_trello_board.js /path/to/trello.json [data_dir]\n\nExamples:\n  node import_trello_board.js ~/Downloads/board.json\n  node import_trello_board.js ~/Downloads/board.json ./data\n\nThe default data_dir is ./data next to this script.`);
 }
 
 const jsonPath = process.argv[2] ? path.resolve(process.argv[2]) : null;
@@ -207,8 +207,8 @@ for (let i = 0; i < cards.length; i++) {
 }
 
 const tx = db.transaction(() => {
-  // Trello board background is pink; MiniBoard's muted rose is the closest built-in palette.
-  const theme = raw.prefs?.background === 'pink' ? 'rose' : 'sand';
+  // Generic import: use MiniBoard's neutral default theme.
+  const theme = 'sand';
   const boardResult = insertBoard.run(boardName, theme);
   const boardId = Number(boardResult.lastInsertRowid);
 
@@ -246,7 +246,7 @@ try {
   console.log(`\nImport complete.`);
   console.log(`Created MiniBoard board ${JSON.stringify(boardName)} with id ${newBoardId}.`);
   console.log(`Database backup: ${backupPath}`);
-  console.log('Restart MiniBoard and reload the browser; Watts House should appear in the board picker.');
+  console.log(`Restart MiniBoard and reload the browser; ${JSON.stringify(boardName)} should appear in the board picker.`);
 } catch (err) {
   db.close();
   console.error(`\nIMPORT FAILED: ${err.stack || err.message}`);

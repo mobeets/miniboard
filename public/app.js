@@ -10,6 +10,7 @@ let board = null;
 let active = null;
 let saveTimer = null;
 let drag = null;
+let suppressClickUntil = 0;
 let currentBoardId = Number(localStorage.getItem('miniboard-current-board')) || null;
 
 const boardThemes = [
@@ -91,20 +92,18 @@ function render() {
 
     const el = document.createElement('section');
     el.className = 'stack';
-    el.draggable = !query;
+    el.draggable = false;
     el.dataset.sid = s.id;
-    el.innerHTML = `<div class="stackHead"><input class="stackTitle" value="${esc(s.title)}"><div class="stackMenuWrap"><button class="stackMenu" title="Stack options" aria-label="Stack options">…</button><div class="stackMenuPopup"><button class="stackArchiveAll">Archive all cards</button><button class="stackArchive">Archive</button><button class="stackDelete">Delete</button></div></div></div><div class="cards"></div><button class="addCard">+ Add card</button>`;
+    el.innerHTML = `<div class="stackHead"><span class="stackGrab" title="Drag stack" aria-hidden="true">⋮⋮</span><input class="stackTitle" value="${esc(s.title)}"><div class="stackMenuWrap"><button class="stackMenu" title="Stack options" aria-label="Stack options">…</button><div class="stackMenuPopup"><button class="stackArchiveAll">Archive all cards</button><button class="stackArchive">Archive</button><button class="stackDelete">Delete</button></div></div></div><div class="cards"></div><button class="addCard">+ Add card</button>`;
 
     const cards = el.querySelector('.cards');
     visible.forEach(c => {
       const x = document.createElement('div');
       x.className = 'card';
-      x.draggable = !query;
+      x.draggable = false;
       x.dataset.cid = c.id;
       x.innerHTML = `<div class="cardName">${escHtml(c.title)}</div>${c.body ? `<div class="cardPreview">${escHtml(plainBody(c.body)).slice(0, 120)}</div>` : ''}`;
-      x.onclick = () => openCard(c);
-      x.ondragstart = e => { e.stopPropagation(); drag = { type: 'card', id: c.id }; x.classList.add('dragging'); };
-      x.ondragend = () => { x.classList.remove('dragging'); document.querySelectorAll('.cardDropMarker.show').forEach(m => m.classList.remove('show')); };
+      x.onclick = e => { if (Date.now() < suppressClickUntil) { e.preventDefault(); e.stopPropagation(); return; } openCard(c); };
       cards.append(x);
     });
 
@@ -184,9 +183,6 @@ function render() {
       if (c) openCard(c);
     };
 
-    el.ondragstart = e => { if (e.target === el) { drag = { type: 'stack', id: s.id }; requestAnimationFrame(() => el.classList.add('dragging')); } };
-    el.ondragend = () => { el.classList.remove('dragging'); document.querySelector('.stackDropMarker')?.classList.remove('show'); };
-
     root.append(el);
     renderedStacks.push(el);
   });
@@ -206,40 +202,6 @@ function render() {
   const marker = document.createElement('div');
   marker.className = 'stackDropMarker';
   root.append(marker);
-
-  const setSlot = x => {
-    if (drag?.type !== 'stack' || query) return;
-    const els = renderedStacks.filter(el => +el.dataset.sid !== drag.id);
-    let slot = els.length;
-    for (let i = 0; i < els.length; i++) {
-      const r = els[i].getBoundingClientRect();
-      if (x < r.left + r.width / 2) { slot = i; break; }
-    }
-    let left;
-    if (!els.length) left = 16;
-    else if (slot === 0) left = els[0].offsetLeft - 7;
-    else if (slot === els.length) left = els.at(-1).offsetLeft + els.at(-1).offsetWidth + 7;
-    else left = (els[slot - 1].offsetLeft + els[slot - 1].offsetWidth + els[slot].offsetLeft) / 2;
-    marker.style.left = left + 'px';
-    marker.classList.add('show');
-    marker.dataset.slot = slot;
-  };
-
-  root.ondragover = e => { if (drag?.type === 'stack') { e.preventDefault(); setSlot(e.clientX); } };
-  root.ondragleave = e => { if (!root.contains(e.relatedTarget)) marker.classList.remove('show'); };
-  root.ondrop = async e => {
-    if (drag?.type !== 'stack') return;
-    e.preventDefault();
-    const moved = drag.id;
-    const els = renderedStacks.filter(el => +el.dataset.sid !== moved);
-    const slot = Number(marker.dataset.slot ?? els.length);
-    const ids = els.map(el => +el.dataset.sid);
-    ids.splice(slot, 0, moved);
-    marker.classList.remove('show');
-    drag = null;
-    for (let i = 0; i < ids.length; i++) await api('/api/stacks/' + ids[i], { method: 'PATCH', body: JSON.stringify({ pos: i }) });
-    await load();
-  };
 }
 
 function findCard(id) {
@@ -464,6 +426,7 @@ function esc(s) { return String(s).replaceAll('&', '&amp;').replaceAll('"', '&qu
 function escHtml(s) { return esc(s).replaceAll("'", '&#39;'); }
 
 document.addEventListener('click', e => {
+  if (Date.now() < suppressClickUntil && e.target.closest('.card')) { e.preventDefault(); e.stopPropagation(); return; }
   if (!e.target.closest('.stackMenuWrap')) document.querySelectorAll('.stackMenuPopup.open').forEach(m => m.classList.remove('open'));
   if (!e.target.closest('.boardMenuWrap')) $('#boardMenuPopup')?.classList.remove('open');
   if (!e.target.closest('.moveMenuWrap')) $('#moveCardMenu')?.classList.remove('open');
@@ -472,88 +435,78 @@ document.addEventListener('click', e => {
 });
 
 // Touch/pointer dragging for mobile Safari. A short hold starts a drag so taps still open cards.
-(function enableTouchDragging() {
-  let p = null, timer = null, ghost = null;
-  const clearTimer = () => { if (timer) { clearTimeout(timer); timer = null; } };
-  const cleanup = () => {
-    clearTimer(); ghost?.remove(); ghost = null;
-    document.querySelectorAll('.dragging').forEach(x => x.classList.remove('dragging'));
-    document.querySelectorAll('.cardDropMarker.show,.stackDropMarker.show').forEach(x => x.classList.remove('show'));
-    p = null; drag = null;
-  };
-  const ghostFor = (el, x, y) => { ghost = el.cloneNode(true); ghost.classList.add('touchGhost'); const r = el.getBoundingClientRect(); ghost.style.width = r.width + 'px'; ghost.style.height = r.height + 'px'; document.body.append(ghost); moveGhost(x, y); };
-  const moveGhost = (x, y) => { if (ghost) { ghost.style.left = (x - ghost.offsetWidth / 2) + 'px'; ghost.style.top = (y - 24) + 'px'; } };
-  const cardSlot = (cards, y, id) => {
-    const els = [...cards.querySelectorAll('.card')].filter(x => +x.dataset.cid !== id);
-    let slot = els.length;
-    for (let i = 0; i < els.length; i++) { const r = els[i].getBoundingClientRect(); if (y < r.top + r.height / 2) { slot = i; break; } }
-    const marker = cards.querySelector('.cardDropMarker'); let top;
-    if (!els.length) top = 0;
-    else if (slot === 0) top = els[0].offsetTop - 5;
-    else if (slot === els.length) top = els.at(-1).offsetTop + els.at(-1).offsetHeight + 5;
-    else top = (els[slot - 1].offsetTop + els[slot - 1].offsetHeight + els[slot].offsetTop) / 2;
-    marker.style.top = top + 'px'; marker.dataset.slot = slot; marker.classList.add('show'); return slot;
-  };
-  const stackSlot = x => {
-    const root = $('#board'), els = [...root.querySelectorAll('.stack')].filter(el => +el.dataset.sid !== p.id);
-    let slot = els.length;
-    for (let i = 0; i < els.length; i++) { const r = els[i].getBoundingClientRect(); if (x < r.left + r.width / 2) { slot = i; break; } }
-    const marker = root.querySelector('.stackDropMarker'); let left;
-    if (!els.length) left = 8;
-    else if (slot === 0) left = els[0].offsetLeft - 5;
-    else if (slot === els.length) left = els.at(-1).offsetLeft + els.at(-1).offsetWidth + 5;
-    else left = (els[slot - 1].offsetLeft + els[slot - 1].offsetWidth + els[slot].offsetLeft) / 2;
-    marker.style.left = left + 'px'; marker.dataset.slot = slot; marker.classList.add('show'); return slot;
-  };
+(function enableUnifiedDragging() {
+  let p = null, holdTimer = null, ghost = null;
+  const clearHold = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } };
+  const clearMarkers = () => document.querySelectorAll('.cardDropMarker.show,.stackDropMarker.show').forEach(x => x.classList.remove('show'));
+  const cleanup = () => { clearHold(); ghost?.remove(); ghost = null; p?.el?.classList.remove('dragging'); clearMarkers(); p = null; drag = null; };
+  const moveGhost = (x,y) => { if (ghost) { ghost.style.left=(x-ghost.offsetWidth/2)+'px'; ghost.style.top=(y-Math.min(24,ghost.offsetHeight/3))+'px'; } };
+  const makeGhost = (el,x,y) => { ghost=el.cloneNode(true); ghost.classList.add('touchGhost'); const r=el.getBoundingClientRect(); ghost.style.width=r.width+'px'; ghost.style.height=r.height+'px'; document.body.append(ghost); moveGhost(x,y); };
+  const activate = () => { if (!p || p.active) return; p.active=true; drag={type:p.type,id:p.id}; p.el.classList.add('dragging'); makeGhost(p.el,p.x,p.y); try{p.el.setPointerCapture?.(p.pointerId)}catch{} if(p.pointerType!=='mouse') navigator.vibrate?.(15); };
+  const cardSlot = (cards,y,id) => { const els=[...cards.querySelectorAll('.card')].filter(x=>+x.dataset.cid!==id); let slot=els.length; for(let i=0;i<els.length;i++){const r=els[i].getBoundingClientRect(); if(y<r.top+r.height/2){slot=i;break}} const marker=cards.querySelector('.cardDropMarker'); if(!marker)return slot; let top; if(!els.length)top=0; else if(slot===0)top=els[0].offsetTop-5; else if(slot===els.length)top=els.at(-1).offsetTop+els.at(-1).offsetHeight+5; else top=(els[slot-1].offsetTop+els[slot-1].offsetHeight+els[slot].offsetTop)/2; marker.style.top=top+'px'; marker.dataset.slot=slot; marker.classList.add('show'); return slot; };
+  const stackSlot = x => { const root=$('#board'); const els=[...root.querySelectorAll('.stack')].filter(el=>+el.dataset.sid!==p.id); let slot=els.length; for(let i=0;i<els.length;i++){const r=els[i].getBoundingClientRect(); if(x<r.left+r.width/2){slot=i;break}} const marker=root.querySelector('.stackDropMarker'); if(!marker)return slot; let left; if(!els.length)left=8; else if(slot===0)left=els[0].offsetLeft-5; else if(slot===els.length)left=els.at(-1).offsetLeft+els.at(-1).offsetWidth+5; else left=(els[slot-1].offsetLeft+els[slot-1].offsetWidth+els[slot].offsetLeft)/2; marker.style.left=left+'px'; marker.dataset.slot=slot; marker.classList.add('show'); return slot; };
 
   document.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'mouse' || $('#search').value.trim()) return;
-    if (e.target.closest('input,button,textarea,a')) return;
-    const card = e.target.closest('.card'), head = e.target.closest('.stackHead');
-    const el = card || (head && head.closest('.stack')); if (!el) return;
-    p = { pointerId: e.pointerId, type: card ? 'card' : 'stack', id: +el.dataset[card ? 'cid' : 'sid'], el, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, active: false, slot: null, targetStack: null };
-    timer = setTimeout(() => { if (!p) return; p.active = true; drag = { type: p.type, id: p.id }; p.el.classList.add('dragging'); ghostFor(p.el, p.x, p.y); navigator.vibrate?.(20); }, 220);
-  }, { passive: true });
+    if ($('#search').value.trim()) return;
+    if (e.pointerType==='mouse' && e.button!==0) return;
+    if (e.target.closest('button,textarea,a')) return;
+    const card=e.target.closest('.card'); const head=!card&&e.target.closest('.stackHead'); const el=card||head?.closest('.stack'); if(!el)return;
+    if(e.target.closest('input')&&!e.target.closest('.stackTitle'))return;
+    p={pointerId:e.pointerId,pointerType:e.pointerType,type:card?'card':'stack',id:+(card?el.dataset.cid:el.dataset.sid),el,startX:e.clientX,startY:e.clientY,x:e.clientX,y:e.clientY,active:false,slot:null,targetStack:null};
+    // Stack headers contain a text input, which can otherwise make grabbing feel finicky.
+    // Capture the pointer immediately so a small movement still reaches our drag logic.
+    if(!card){ try{el.setPointerCapture?.(e.pointerId)}catch{} }
+    if(e.pointerType!=='mouse') holdTimer=setTimeout(activate,220);
+  },{passive:true});
 
   document.addEventListener('pointermove', e => {
-    if (!p || e.pointerId !== p.pointerId) return;
-    p.x = e.clientX; p.y = e.clientY;
-    if (!p.active) { if (Math.hypot(e.clientX - p.startX, e.clientY - p.startY) > 10) { clearTimer(); p = null; } return; }
-    e.preventDefault(); moveGhost(e.clientX, e.clientY);
-    if (p.type === 'card') {
-      const under = document.elementFromPoint(e.clientX, e.clientY), cards = under?.closest('.cards');
-      if (cards) {
-        document.querySelectorAll('.cardDropMarker.show').forEach(m => { if (m !== cards.querySelector('.cardDropMarker')) m.classList.remove('show'); });
-        p.targetStack = +cards.closest('.stack').dataset.sid; p.slot = cardSlot(cards, e.clientY, p.id);
-      }
-      const edge = 45; if (e.clientX < edge) $('#board').scrollLeft -= 8; else if (e.clientX > innerWidth - edge) $('#board').scrollLeft += 8;
-    } else p.slot = stackSlot(e.clientX);
-  }, { passive: false });
+    if(!p||e.pointerId!==p.pointerId)return; p.x=e.clientX;p.y=e.clientY; const dist=Math.hypot(e.clientX-p.startX,e.clientY-p.startY);
+    if(!p.active){ if(p.pointerType==='mouse'){ const threshold=p.type==='stack'?3:4; if(dist>=threshold)activate(); else return; } else { if(dist>10){clearHold();p=null;} return; } }
+    e.preventDefault(); moveGhost(e.clientX,e.clientY);
+    if(p.type==='card'){ const under=document.elementFromPoint(e.clientX,e.clientY); const cards=under?.closest('.cards')||under?.closest('.stack')?.querySelector('.cards'); if(cards){document.querySelectorAll('.cardDropMarker.show').forEach(m=>{if(m!==cards.querySelector('.cardDropMarker'))m.classList.remove('show')}); p.targetStack=+cards.closest('.stack').dataset.sid; p.slot=cardSlot(cards,e.clientY,p.id);} const edge=45;if(e.clientX<edge)$('#board').scrollLeft-=10;else if(e.clientX>innerWidth-edge)$('#board').scrollLeft+=10; }
+    else { p.slot=stackSlot(e.clientX); const edge=45;if(e.clientX<edge)$('#board').scrollLeft-=10;else if(e.clientX>innerWidth-edge)$('#board').scrollLeft+=10; }
+  },{passive:false});
 
   document.addEventListener('pointerup', async e => {
-    if (!p || e.pointerId !== p.pointerId) return;
-    clearTimer(); if (!p.active) { p = null; return; }
-    e.preventDefault(); const q = p; ghost?.remove(); ghost = null; q.el.classList.remove('dragging');
+    if(!p||e.pointerId!==p.pointerId)return;
+    clearHold();
+    if(!p.active){p=null;return;}
+    e.preventDefault();
+    e.stopPropagation();
+    suppressClickUntil=Date.now()+500;
+
+    // Snapshot the drop, then fully end the visual/input drag BEFORE doing any network work.
+    const q={...p};
+    try { q.el.releasePointerCapture?.(q.pointerId); } catch {}
+    ghost?.remove(); ghost=null;
+    q.el.classList.remove('dragging');
+    clearMarkers();
+    p=null;
+    drag=null;
+
     try {
-      if (q.type === 'card' && q.targetStack != null) {
-        const dest = board.stacks.find(s => s.id === q.targetStack), ids = dest.cards.filter(c => c.id !== q.id).map(c => c.id), slot = Math.min(q.slot ?? ids.length, ids.length);
-        ids.splice(slot, 0, q.id);
-        await api('/api/cards/' + q.id, { method: 'PATCH', body: JSON.stringify({ stack_id: q.targetStack, pos: slot }) });
-        for (let i = 0; i < ids.length; i++) await api('/api/cards/' + ids[i], { method: 'PATCH', body: JSON.stringify({ stack_id: q.targetStack, pos: i }) });
+      if(q.type==='card'&&q.targetStack!=null){
+        const dest=board.stacks.find(s=>s.id===q.targetStack);
+        const ids=(dest?.cards||[]).filter(c=>c.id!==q.id).map(c=>c.id);
+        const slot=Math.min(q.slot??ids.length,ids.length);
+        ids.splice(slot,0,q.id);
+        // Write the full destination order. This also moves q.id across stacks when needed.
+        for(let i=0;i<ids.length;i++) await api('/api/cards/'+ids[i],{method:'PATCH',body:JSON.stringify({stack_id:q.targetStack,pos:i})});
         await normalize();
-      }
-      if (q.type === 'stack') {
-        const ids = board.stacks.map(s => s.id).filter(id => id !== q.id), slot = Math.min(q.slot ?? ids.length, ids.length);
-        ids.splice(slot, 0, q.id);
-        for (let i = 0; i < ids.length; i++) await api('/api/stacks/' + ids[i], { method: 'PATCH', body: JSON.stringify({ pos: i }) });
+      } else if(q.type==='stack'){
+        const ids=board.stacks.map(s=>s.id).filter(id=>id!==q.id);
+        const slot=Math.min(q.slot??ids.length,ids.length);
+        ids.splice(slot,0,q.id);
+        for(let i=0;i<ids.length;i++) await api('/api/stacks/'+ids[i],{method:'PATCH',body:JSON.stringify({pos:i})});
         await load();
       }
-    } finally {
-      document.querySelectorAll('.cardDropMarker.show,.stackDropMarker.show').forEach(x => x.classList.remove('show'));
-      p = null; drag = null;
+    } catch(err){
+      console.error('Drag failed',err);
+      alert('Could not move item: '+err.message);
+      await load().catch(()=>{});
     }
-  }, { passive: false });
-  document.addEventListener('pointercancel', cleanup);
+  },{passive:false});
+  document.addEventListener('pointercancel',cleanup);
 })();
 
 load();
