@@ -22,8 +22,8 @@
   margin-top:12px;
   flex-wrap:nowrap;
 }
-.moveMenuWrap{position:relative;display:inline-flex;flex:0 0 auto}
-.cardActions #archiveCard,.cardActions #moveCardButton{margin:0;flex:0 0 auto}
+.moveMenuWrap,.cardMoreWrap{position:relative;display:inline-flex;flex:0 0 auto}
+.cardActions #moveCardButton,.cardActions #cardMoreButton{margin:0;flex:0 0 auto}
 .moveCardMenu{
   display:none;
   position:absolute;
@@ -41,6 +41,14 @@
   box-shadow:0 8px 24px #0003;
 }
 .moveCardMenu.open{display:block}
+.cardMoreButton{font-size:20px;line-height:1;padding:7px 11px}
+.cardMoreMenu{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:120;min-width:150px;background:white;border:1px solid #d9d4ca;border-radius:9px;padding:5px;box-shadow:0 8px 24px #0003}
+.cardMoreMenu.open{display:block}
+.cardMoreMenu button{display:block;width:100%;background:transparent;color:#3d3a35;text-align:left;padding:8px 10px;border-radius:6px;font-weight:500}
+.cardMoreMenu button:hover{background:#f2efe9}
+.cardMoreMenu .cardDeleteMenu{color:#b42318;border-top:1px solid #eee9e1;margin-top:4px;border-radius:0 0 6px 6px}
+.cardMoreMenu .cardDeleteMenu:hover{background:#fff0ee}
+
 .moveStackOption{display:block;width:100%;background:transparent;color:#3d3a35;text-align:left;padding:8px 10px;border-radius:6px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .moveStackOption:hover,.moveStackOption.current{background:#f2efe9}
 
@@ -93,3 +101,35 @@
 .colorChoice::after{background:var(--choice-stack)}
 .colorChoice.selected{border-color:#555!important;box-shadow:0 0 0 1px #fff inset}
 .colorChoice:hover{transform:translateY(-1px)}
+
+/* Multiple boards */
+.brandArea{display:flex;align-items:center;gap:8px;min-width:0;flex:0 1 auto}
+.boardSwitcherWrap{position:relative;flex:0 0 auto}
+.miniBoardButton{background:transparent;color:#242424;padding:4px 6px;font-size:18px;font-weight:800;line-height:1.2}
+.miniBoardButton:hover{background:#0000000a}
+.boardName{border:0;background:transparent;color:#3d3a35;font:600 16px system-ui,-apple-system,sans-serif;padding:5px 7px;border-radius:7px;min-width:80px;width:min(240px,28vw);outline:none;text-overflow:ellipsis}
+.boardName:hover,.boardName:focus{background:#ffffff80;box-shadow:inset 0 0 0 1px #00000012}
+.boardSwitcher{display:none;position:absolute;left:0;top:calc(100% + 7px);z-index:20;min-width:220px;max-width:min(320px,calc(100vw - 20px));background:white;border:1px solid #d9d4ca;border-radius:10px;padding:5px;box-shadow:0 8px 28px #0003}
+.boardSwitcher.open{display:block}
+.boardSwitchOption,.newBoardOption{display:block;width:100%;background:transparent;color:#3d3a35;text-align:left;padding:9px 10px;border-radius:7px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.boardSwitchOption:hover,.newBoardOption:hover,.boardSwitchOption.current{background:#f2efe9}
+.boardSwitchOption.current{font-weight:700}
+.boardSwitcherSep{height:1px;background:#eee9e1;margin:4px 3px}
+.deleteBoard{color:#b42318!important;border-top:1px solid #eee9e1!important;margin-top:4px!important;padding-top:10px!important}
+.deleteBoard:hover{background:#fff0ee!important}
+
+@media(max-width:650px){
+  .brandArea{gap:3px;flex:1;min-width:0}
+  .miniBoardButton{font-size:16px;padding:3px 4px}
+  .boardName{font-size:14px;padding:4px 5px;width:auto;min-width:0;flex:1;max-width:130px}
+  .boardSwitcher{left:0;min-width:210px}
+}
+
+/* Permanent delete actions */
+.stackDelete{color:#b42318!important;border-top:1px solid #eee9e1;margin-top:4px}
+.stackDelete:hover{background:#fff0ee!important}
+.dangerText{background:transparent;color:#b42318;border:1px solid #e2b8b4}
+.dangerText:hover{background:#fff0ee}
+
+.stackMenuPopup .stackDelete{display:block;background:transparent;color:#b42318;padding:7px 12px;text-align:left;width:100%;border:0;border-radius:6px;}
+.stackMenuPopup .stackDelete:hover{background:#fff0ee;}

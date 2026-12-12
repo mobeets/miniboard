@@ -1,1 +1,52 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f4f1ea"><title>MiniBoard</title><link rel="stylesheet" href="/style.css"></head><body><header><h1>MiniBoard</h1><div class="toolbar"><input id="search" type="search" placeholder="Search cards…"><div class="boardMenuWrap"><button id="boardMenu" class="boardMenu" title="Board options" aria-label="Board options">…</button><div id="boardMenuPopup" class="boardMenuPopup"><button id="archiveView">View Archive</button><button id="colorsButton" type="button">Colors</button><div id="colorPalette" class="colorPalette" aria-label="Board colors"></div></div></div></div></header><main id="board"></main><dialog id="editor"><form method="dialog"><button class="close">×</button></form><input id="cardTitle" class="title"><div id="markdownPreview" class="markdown" tabindex="0" title="Click to edit"></div><textarea id="markdownEditor" spellcheck="true" placeholder="Write Markdown here. Drop or paste images anywhere…"></textarea><div class="editActions"><span class="hint">Markdown · drop/paste images · ⌘+Enter to finish editing</span><button id="doneEditing" class="secondary" type="button">Done</button></div><div class="cardActions"><div class="moveMenuWrap"><button id="moveCardButton" class="secondary" type="button">Move to…</button><div id="moveCardMenu" class="moveCardMenu" role="menu"></div></div><button id="archiveCard" class="secondary">Archive</button></div></dialog><dialog id="archive"><form method="dialog"><button class="close">×</button></form><h2>Archive</h2><div id="archiveContents"></div></dialog><script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script><script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script><script type="module" src="/app.js"></script></body></html>
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f4f1ea">
+  <title>MiniBoard</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="brandArea">
+    <div class="boardSwitcherWrap">
+      <button id="miniBoardButton" class="miniBoardButton" type="button">MiniBoard</button>
+      <div id="boardSwitcher" class="boardSwitcher"></div>
+    </div>
+    <input id="boardName" class="boardName" value="" aria-label="Current board name">
+  </div>
+  <div class="toolbar">
+    <input id="search" type="search" placeholder="Search cards…">
+    <div class="boardMenuWrap">
+      <button id="boardMenu" class="boardMenu" title="Board options" aria-label="Board options">…</button>
+      <div id="boardMenuPopup" class="boardMenuPopup">
+        <button id="archiveView">View Archive</button>
+        <button id="colorsButton" type="button">Colors</button>
+        <div id="colorPalette" class="colorPalette" aria-label="Board colors"></div>
+        <button id="deleteBoard" class="deleteBoard" type="button">Delete board</button>
+      </div>
+    </div>
+  </div>
+</header>
+<main id="board"></main>
+<dialog id="editor">
+  <form method="dialog"><button class="close">×</button></form>
+  <input id="cardTitle" class="title">
+  <div id="markdownPreview" class="markdown" tabindex="0" title="Click to edit"></div>
+  <textarea id="markdownEditor" spellcheck="true" placeholder="Write Markdown here. Drop or paste images anywhere…"></textarea>
+  <div class="editActions"><span class="hint">Markdown · drop/paste images · ⌘+Enter to finish editing</span><button id="doneEditing" class="secondary" type="button">Done</button></div>
+  <div class="cardActions">
+    <div class="moveMenuWrap"><button id="moveCardButton" class="secondary" type="button">Move to…</button><div id="moveCardMenu" class="moveCardMenu" role="menu"></div></div>
+    <div class="cardMoreWrap"><button id="cardMoreButton" class="secondary cardMoreButton" type="button" aria-label="More card actions">…</button><div id="cardMoreMenu" class="cardMoreMenu" role="menu"><button id="archiveCard" type="button">Archive</button><button id="deleteCard" class="cardDeleteMenu" type="button">Delete</button></div></div>
+  </div>
+</dialog>
+<dialog id="archive">
+  <form method="dialog"><button class="close">×</button></form>
+  <h2>Archive</h2><div id="archiveContents"></div>
+</dialog>
+<script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
