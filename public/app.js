@@ -93,7 +93,7 @@ function render() {
     el.className = 'stack';
     el.draggable = !query;
     el.dataset.sid = s.id;
-    el.innerHTML = `<div class="stackHead"><input class="stackTitle" value="${esc(s.title)}"><div class="stackMenuWrap"><button class="stackMenu" title="Stack options" aria-label="Stack options">…</button><div class="stackMenuPopup"><button class="stackArchive">Archive</button><button class="stackDelete">Delete</button></div></div></div><div class="cards"></div><button class="addCard">+ Add card</button>`;
+    el.innerHTML = `<div class="stackHead"><input class="stackTitle" value="${esc(s.title)}"><div class="stackMenuWrap"><button class="stackMenu" title="Stack options" aria-label="Stack options">…</button><div class="stackMenuPopup"><button class="stackArchiveAll">Archive all cards</button><button class="stackArchive">Archive</button><button class="stackDelete">Delete</button></div></div></div><div class="cards"></div><button class="addCard">+ Add card</button>`;
 
     const cards = el.querySelector('.cards');
     visible.forEach(c => {
@@ -151,6 +151,17 @@ function render() {
       e.stopPropagation();
       document.querySelectorAll('.stackMenuPopup.open').forEach(m => { if (m !== el.querySelector('.stackMenuPopup')) m.classList.remove('open'); });
       el.querySelector('.stackMenuPopup').classList.toggle('open');
+    };
+    el.querySelector('.stackArchiveAll').onclick = async e => {
+      e.stopPropagation();
+      if (confirm(`Archive all cards in “${s.title}”? The stack itself will remain.`)) {
+        try {
+          await api('/api/stacks/' + s.id + '/archive-cards', { method: 'POST', body: JSON.stringify({}) });
+          await load();
+        } catch (err) {
+          alert('Could not archive the cards: ' + err.message);
+        }
+      }
     };
     el.querySelector('.stackArchive').onclick = async e => {
       e.stopPropagation();

@@ -124,6 +124,12 @@ app.patch('/api/stacks/:id', (req, res) => {
   db.prepare('UPDATE stacks SET title=?,pos=?,archived=? WHERE id=?').run(req.body.title ?? s.title, req.body.pos ?? s.pos, req.body.archived ?? s.archived, req.params.id);
   res.json({ ok: true });
 });
+app.post('/api/stacks/:id/archive-cards', (req, res) => {
+  const s = db.prepare('SELECT id FROM stacks WHERE id=?').get(req.params.id);
+  if (!s) return res.sendStatus(404);
+  const r = db.prepare('UPDATE cards SET archived=1 WHERE stack_id=? AND archived=0').run(req.params.id);
+  res.json({ ok: true, archived: r.changes });
+});
 app.delete('/api/stacks/:id', (req, res) => { db.prepare('DELETE FROM stacks WHERE id=?').run(req.params.id); res.json({ ok: true }); });
 
 app.post('/api/cards', (req, res) => {
