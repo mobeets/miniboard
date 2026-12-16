@@ -14,3 +14,16 @@ Open http://localhost:3000
 5. `fly deploy`
 
 Data and uploaded images live on `/data`. Keep one Machine because SQLite + a Fly Volume is local to that Machine.
+
+## Card gestures
+- Tap/click to open a card.
+- Press and hold briefly (about 360 ms) to lift, then drag and release to move.
+  Escape cancels a lift. Hold near a board edge to scroll toward another stack.
+- Swipe right quickly to archive (Done), or left to delete after confirmation.
+  A short swipe returns the card without taking action.
+- On touch screens, slide vertically on a card before the hold to scroll the page.
+  To scroll horizontally without acting on a card, swipe on the board background
+  or stack header away from its grab handle.
+- Stacks can be moved using their grab handles.
+
+When upgrading, retain the existing `data/` directory and your deployment config.

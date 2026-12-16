@@ -9,7 +9,7 @@
 @media(max-width:650px){#editor{height:auto;min-height:0}#editor #markdownPreview{max-height:calc(100dvh - 170px)}}
 
 /* Touch dragging */
-.card,.stackHead{touch-action:none;-webkit-user-select:none;user-select:none}
+.card,.stackHead{-webkit-user-select:none;user-select:none}
 .stackTitle{touch-action:auto;-webkit-user-select:text;user-select:text}
 .touchGhost{position:fixed!important;z-index:10000!important;pointer-events:none!important;opacity:.82!important;margin:0!important;box-shadow:0 10px 30px #0003!important;transform:scale(.98)}
 
@@ -138,8 +138,7 @@
 .card,.stack,.stackHead,.stackTitle{-webkit-user-drag:none}
 .card,.stackHead{-webkit-user-select:none;user-select:none}
 .stackTitle{-webkit-user-select:text;user-select:text}
-.card{touch-action:pan-x}
-.stackHead,.stackTitle{touch-action:pan-y}
+.stackHead,.stackTitle{touch-action:auto}
 .card,.stackHead{cursor:grab}
 .card.dragging,.stack.dragging .stackHead{cursor:grabbing}
 .cardDropMarker{display:none;position:absolute;left:2px;right:2px;height:0;border-top:3px dashed #222;z-index:50;pointer-events:none}
@@ -151,3 +150,37 @@
 .stackGrab{flex:0 0 auto;color:#8a857c;font-weight:700;letter-spacing:-2px;padding:6px 4px 6px 1px;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none}
 .stack.dragging .stackGrab{cursor:grabbing}
 .stackHead{min-height:36px}
+
+/* Card swipe actions */
+.card{position:relative;padding:0;overflow:hidden;cursor:pointer;background:#fff}
+.cardInner{position:relative;z-index:2;display:flex;align-items:flex-start;gap:7px;padding:9px 10px;background:#fff;transition:transform .16s ease;min-height:100%}
+.card.swiping .cardInner{transition:none}
+.cardText{min-width:0;flex:1}
+.cardSwipeReveal{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-size:12px;font-weight:700;color:white;background:transparent;pointer-events:none}
+.swipeDeleteLabel,.swipeArchiveLabel{opacity:0;transform:scale(.88);transition:opacity .08s linear,transform .12s ease;letter-spacing:.01em}
+.card.swipe-delete .swipeDeleteLabel{opacity:calc(.25 + var(--swipe-progress,0)*.75);transform:scale(calc(.88 + var(--swipe-progress,0)*.12))}
+.card.swipe-archive .swipeArchiveLabel{opacity:calc(.25 + var(--swipe-progress,0)*.75);transform:scale(calc(.88 + var(--swipe-progress,0)*.12))}
+.card.swipe-ready .swipeDeleteLabel,.card.swipe-ready .swipeArchiveLabel{transform:scale(1.08);text-shadow:0 1px 2px rgba(0,0,0,.18)}
+.card.swipe-ready .cardSwipeReveal{box-shadow:inset 0 0 0 2px rgba(255,255,255,.28)}
+.card.swipe-committing .cardSwipeReveal{filter:saturate(1.15)}
+.card.dragging{opacity:.45}
+.card.dragging .cardInner{transition:none}
+@media(max-width:650px){.cardInner{padding:8px 9px}}
+
+
+/* Long-press card movement */
+.card.lift-pending .cardInner{transition:box-shadow 140ms ease,transform 140ms ease}
+.card.dragging{opacity:.55}
+.card.dragging .cardInner{transform:scale(.985);box-shadow:0 8px 22px rgba(0,0,0,.16)}
+.cardLiftGhost{opacity:.96!important;transform:scale(1.025)!important;box-shadow:0 14px 34px rgba(0,0,0,.25)!important;border-radius:8px}
+@media (hover:hover) and (pointer:fine){.card{cursor:pointer}.card:active{cursor:pointer}}
+
+/* Card gestures need uninterrupted ownership from the initial finger-down.
+   Vertical card-origin motion is scrolled explicitly by the gesture handler. */
+.card, .cardInner, .stackGrab {
+  touch-action:none;
+  -webkit-touch-callout:none;
+  -webkit-user-select:none;
+  user-select:none;
+}
+#board.gesture-moving {scroll-snap-type:none;scroll-behavior:auto}
