@@ -2,6 +2,7 @@ import express from 'express';
 import Database from 'better-sqlite3';
 import multer from 'multer';
 import fs from 'fs';
+import { randomUUID } from 'node:crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -59,6 +60,24 @@ if (!db.prepare('SELECT 1 FROM stacks LIMIT 1').get()) {
   const ins = db.prepare('INSERT INTO stacks(title,pos,board_id) VALUES(?,?,?)');
   ['Ideas', 'In progress', 'Done'].forEach((x, i) => ins.run(x, i, firstBoard.id));
 }
+
+// A confirmed card delete is hidden immediately, but kept briefly on disk so
+// Undo can restore the original row (including its ID, notes and position).
+// The UI shows Undo for five seconds; allow extra time for network latency.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS pending_card_deletions(
+    card_id INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE,
+    token TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+`);
+const DELETE_GRACE_MS = 30000;
+const sweepPendingDeletes = db.transaction(() => {
+  db.prepare(`DELETE FROM cards WHERE archived=2 AND id IN
+    (SELECT card_id FROM pending_card_deletions WHERE expires_at<=?)`).run(Date.now());
+});
+sweepPendingDeletes();
+setInterval(sweepPendingDeletes, 1000).unref();
 
 const app = express();
 app.use(express.json({ limit: '5mb' }));
@@ -140,7 +159,34 @@ app.post('/api/cards', (req, res) => {
 app.patch('/api/cards/:id', (req, res) => {
   const c = db.prepare('SELECT * FROM cards WHERE id=?').get(req.params.id);
   if (!c) return res.sendStatus(404);
+  if (c.archived === 2) return res.sendStatus(409);
   db.prepare('UPDATE cards SET stack_id=?,title=?,body=?,pos=?,archived=? WHERE id=?').run(req.body.stack_id ?? c.stack_id, req.body.title ?? c.title, req.body.body ?? c.body, req.body.pos ?? c.pos, req.body.archived ?? c.archived, req.params.id);
+  res.json({ ok: true });
+});
+const requestCardDelete = db.transaction((id) => {
+  const card = db.prepare('SELECT id,archived FROM cards WHERE id=?').get(id);
+  if (!card || card.archived !== 0) return null;
+  const token = randomUUID();
+  db.prepare('UPDATE cards SET archived=2 WHERE id=?').run(id);
+  db.prepare('INSERT INTO pending_card_deletions(card_id,token,expires_at) VALUES(?,?,?)')
+    .run(id, token, Date.now() + DELETE_GRACE_MS);
+  return token;
+});
+app.post('/api/cards/:id/delete-with-undo', (req, res) => {
+  const token = requestCardDelete(Number(req.params.id));
+  if (!token) return res.sendStatus(409);
+  res.json({ token });
+});
+const undoCardDelete = db.transaction((id, token) => {
+  const pending = db.prepare('SELECT token,expires_at FROM pending_card_deletions WHERE card_id=?').get(id);
+  if (!pending || pending.token !== token || pending.expires_at <= Date.now()) return false;
+  const changed = db.prepare('UPDATE cards SET archived=0 WHERE id=? AND archived=2').run(id).changes;
+  if (!changed) return false;
+  db.prepare('DELETE FROM pending_card_deletions WHERE card_id=?').run(id);
+  return true;
+});
+app.post('/api/cards/:id/undo-delete', (req, res) => {
+  if (!undoCardDelete(Number(req.params.id), req.body.token)) return res.sendStatus(409);
   res.json({ ok: true });
 });
 app.delete('/api/cards/:id', (req, res) => { db.prepare('DELETE FROM cards WHERE id=?').run(req.params.id); res.json({ ok: true }); });

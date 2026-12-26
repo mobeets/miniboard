@@ -18,6 +18,95 @@ function suppressNextCardClickBriefly() {
 }
 let currentBoardId = Number(localStorage.getItem('miniboard-current-board')) || null;
 
+let revealedSwipe = null;
+let revealedTimer = null;
+const REVEAL_MS = 2000;
+const UNDO_MS = 5000;
+
+function resetSwipeVisuals(el) {
+  if (!el) return;
+  el.classList.remove('swiping', 'swipe-archive', 'swipe-delete', 'swipe-ready', 'swipe-revealed');
+  el.style.removeProperty('--swipe-progress');
+  const reveal = el.querySelector('.cardSwipeReveal');
+  if (reveal) {
+    reveal.style.background = '';
+    reveal.setAttribute('aria-hidden', 'true');
+    reveal.querySelectorAll('.swipeAction').forEach(btn => { btn.disabled = true; btn.tabIndex = -1; });
+  }
+  const inner = el.querySelector('.cardInner');
+  if (inner) { inner.style.transition = ''; inner.style.transform = ''; }
+}
+
+function dismissRevealedSwipe() {
+  clearTimeout(revealedTimer);
+  revealedTimer = null;
+  const old = revealedSwipe;
+  revealedSwipe = null;
+  if (old) resetSwipeVisuals(old.el);
+}
+
+function refreshRevealTimer() {
+  clearTimeout(revealedTimer);
+  revealedTimer = setTimeout(dismissRevealedSwipe, REVEAL_MS);
+}
+
+function revealSwipe(el, id, dx, width) {
+  dismissRevealedSwipe();
+  revealedSwipe = { el, id, action: dx > 0 ? 'archive' : 'delete' };
+  const reveal = el.querySelector('.cardSwipeReveal');
+  const btn = reveal.querySelector(dx > 0 ? '.swipeArchiveLabel' : '.swipeDeleteLabel');
+  el.classList.remove('swiping', 'swipe-ready');
+  el.classList.toggle('swipe-archive', dx > 0);
+  el.classList.toggle('swipe-delete', dx < 0);
+  el.classList.add('swipe-revealed');
+  el.style.setProperty('--swipe-progress', '1');
+  el.style.setProperty('--swipe-button-width', width + 'px');
+  reveal.style.background = dx > 0 ? '#2d7d32' : '#c62828';
+  reveal.setAttribute('aria-hidden', 'false');
+  btn.disabled = false; btn.tabIndex = 0;
+  // Do not let the click synthesized by the original swipe invoke this button.
+  // Only a new press or a keyboard-generated click is allowed.
+  el.querySelector('.cardInner').style.transform = `translateX(${dx > 0 ? width : -width}px)`;
+  refreshRevealTimer();
+}
+
+function showUndo(message, undo) {
+  const toast = document.createElement('div');
+  toast.className = 'undoToast';
+  const status = document.createElement('span');
+  status.setAttribute('role', 'status');
+  status.textContent = message;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Undo';
+  toast.append(status, button);
+  $('#undoToasts').append(toast);
+  const timer = setTimeout(() => toast.remove(), UNDO_MS);
+  button.onclick = async () => {
+    clearTimeout(timer);
+    button.disabled = true;
+    try {
+      await undo();
+      toast.remove();
+      await load();
+      if ($('#archive').open) await showArchive();
+    } catch(err) {
+      toast.remove();
+      alert('Could not undo: ' + err.message);
+      await load().catch(() => {});
+    }
+  };
+}
+
+async function performCardRemoval(id, action) {
+  if (action === 'archive') {
+    await api('/api/cards/' + id, { method: 'PATCH', body: JSON.stringify({ archived: 1 }) });
+    return () => api('/api/cards/' + id, { method: 'PATCH', body: JSON.stringify({ archived: 0 }) });
+  }
+  const result = await api('/api/cards/' + id + '/delete-with-undo', { method: 'POST', body: '{}' });
+  return () => api('/api/cards/' + id + '/undo-delete', { method: 'POST', body: JSON.stringify({ token: result.token }) });
+}
+
 const boardThemes = [
   { id: 'sand', name: 'Sand', board: '#f4f1ea', stack: '#e7e2d8' },
   { id: 'sage', name: 'Sage', board: '#eef1e8', stack: '#d9e0cf' },
@@ -88,6 +177,7 @@ function renderBoardSwitcher() {
 function render() {
   const root = $('#board');
   const query = $('#search').value.trim().toLowerCase();
+  dismissRevealedSwipe();
   root.innerHTML = '';
   const renderedStacks = [];
 
@@ -107,8 +197,9 @@ function render() {
       x.className = 'card';
       x.draggable = false;
       x.dataset.cid = c.id;
-      x.innerHTML = `<div class="cardSwipeReveal" aria-hidden="true"><span class="swipeArchiveLabel">Done</span><span class="swipeDeleteLabel">Delete</span></div><div class="cardInner"><div class="cardText"><div class="cardName">${escHtml(c.title)}</div>${c.body ? `<div class="cardPreview">${escHtml(plainBody(c.body)).slice(0, 120)}</div>` : ''}</div></div>`;
+      x.innerHTML = `<div class="cardSwipeReveal" aria-hidden="true"><button type="button" class="swipeArchiveLabel swipeAction" data-action="archive" disabled tabindex="-1">Archive</button><button type="button" class="swipeDeleteLabel swipeAction" data-action="delete" disabled tabindex="-1">Delete</button></div><div class="cardInner"><div class="cardText"><div class="cardName">${escHtml(c.title)}</div>${c.body ? `<div class="cardPreview">${escHtml(plainBody(c.body)).slice(0, 120)}</div>` : ''}</div></div>`;
       x.onclick = e => {
+        if (e.target.closest('.swipeAction')) return;
         if (suppressNextCardClick || Date.now() < suppressClickUntil) {
           suppressNextCardClick = false;
           e.preventDefault(); e.stopPropagation(); return;
@@ -310,24 +401,22 @@ function renderMoveMenu() {
 
 $('#moveCardButton').onclick = e => { e.stopPropagation(); $('#cardMoreMenu')?.classList.remove('open'); renderMoveMenu(); $('#moveCardMenu').classList.toggle('open'); };
 $('#cardMoreButton').onclick = e => { e.stopPropagation(); $('#moveCardMenu')?.classList.remove('open'); $('#cardMoreMenu').classList.toggle('open'); };
-$('#archiveCard').onclick = async () => {
-  if (active && confirm('Archive this card?')) {
-    await api('/api/cards/' + active.id, { method: 'PATCH', body: JSON.stringify({ archived: 1 }) });
+async function removeOpenCard(action) {
+  if (!active) return;
+  if (action === 'archive' && !confirm('Archive this card?')) return;
+  if (action === 'delete' && !confirm(`Delete card “${$('#cardTitle').value || 'Untitled'}”? You can undo for five seconds.`)) return;
+  const id = active.id;
+  try {
+    await saveNow();
+    const undo = await performCardRemoval(id, action);
     active = null;
     $('#editor').close();
-    load();
-  }
-};
-$('#deleteCard').onclick = async () => {
-  if (!active) return;
-  const title = active.title || 'Untitled';
-  if (!confirm(`Permanently delete card “${title}”?`)) return;
-  const id = active.id;
-  active = null;
-  await api('/api/cards/' + id, { method: 'DELETE' });
-  $('#editor').close();
-  await load();
-};
+    showUndo(action === 'archive' ? 'Card archived' : 'Card deleted', undo);
+    await load();
+  } catch(err) { alert('Could not update card: ' + err.message); }
+}
+$('#archiveCard').onclick = () => removeOpenCard('archive');
+$('#deleteCard').onclick = () => removeOpenCard('delete');
 
 function insertAtCursor(text) {
   const e = $('#markdownEditor');
@@ -489,32 +578,6 @@ async function animateCardAction(el, direction) {
   const HOLD_SLOP = 7;
   const clearHold = () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } };
   const clearMarkers = () => document.querySelectorAll('.cardDropMarker.show,.stackDropMarker.show').forEach(x => x.classList.remove('show'));
-  const resetSwipeVisuals = el => {
-    if (!el) return;
-    el.classList.remove('swipe-archive','swipe-delete','swipe-ready');
-    el.style.removeProperty('--swipe-progress');
-    const reveal = el.querySelector('.cardSwipeReveal');
-    if (reveal) reveal.style.background = '';
-  };
-  const clearSwipe = el => {
-    if (!el) return;
-    el.classList.remove('swiping');
-    resetSwipeVisuals(el);
-    const inner = el.querySelector('.cardInner');
-    if (inner) { inner.style.transition = ''; inner.style.transform = ''; }
-  };
-  const snapSwipeBack = async el => {
-    if (!el) return;
-    const inner = el.querySelector('.cardInner');
-    el.classList.remove('swiping','swipe-ready');
-    if (inner) {
-      inner.style.transition = 'transform 190ms cubic-bezier(.2,.8,.2,1)';
-      inner.style.transform = 'translateX(0)';
-    }
-    await new Promise(resolve => setTimeout(resolve, 195));
-    resetSwipeVisuals(el);
-    if (inner) { inner.style.transition=''; inner.style.transform=''; }
-  };
   const swipeColor = (direction, progress) => {
     const a = direction > 0 ? [202,220,203] : [239,193,188];
     const b = direction > 0 ? [45,125,50] : [198,40,40];
@@ -530,7 +593,7 @@ async function animateCardAction(el, direction) {
     const q = p; p = null; drag = null;
     stopEdgeScroll();
     ghost?.remove(); ghost = null;
-    if (q?.type === 'cardswipe') clearSwipe(q.el);
+    if (q?.type === 'cardswipe') resetSwipeVisuals(q.el);
     q?.el?.classList.remove('dragging','lift-pending');
     clearMarkers();
     if (q?.source === 'pointer') {
@@ -595,6 +658,52 @@ async function animateCardAction(el, direction) {
 
   // Touch owns the entire gesture from touchstart. Do not wait until a long
   // press to capture: Safari may otherwise start scrolling and cancel it.
+  let armedAction = null;
+  const handleSwipePress = target => {
+    armedAction = null;
+    if (!revealedSwipe) return;
+    const btn = target.closest('.swipeAction');
+    if (btn && revealedSwipe.el.contains(btn) && !btn.disabled) {
+      armedAction = btn;
+      refreshRevealTimer();
+    } else {
+      dismissRevealedSwipe();
+    }
+  };
+  document.addEventListener('click', async e => {
+    const btn = e.target.closest('.swipeAction');
+    if (!btn) {
+      if (revealedSwipe && !revealedSwipe.el.contains(e.target)) dismissRevealedSwipe();
+      return;
+    }
+    e.stopPropagation();
+    e.preventDefault();
+    const q = revealedSwipe;
+    const armed = armedAction === btn || e.detail === 0;
+    armedAction = null;
+    if (!q || busy || !armed || btn.disabled || !q.el.contains(btn) || btn.dataset.action !== q.action) return;
+    if (q.action === 'delete' && !confirm('Delete this card? You can undo for five seconds.')) {
+      dismissRevealedSwipe();
+      return;
+    }
+    // Remove the timer and disable the action while the removal is running.
+    clearTimeout(revealedTimer);
+    revealedSwipe = null;
+    btn.disabled = true; btn.tabIndex = -1;
+    q.el.classList.remove('swipe-revealed');
+    busy = true;
+    try {
+      const undo = await performCardRemoval(q.id, q.action);
+      await animateCardAction(q.el, q.action === 'archive' ? 'right' : 'left');
+      showUndo(q.action === 'archive' ? 'Card archived' : 'Card deleted', undo);
+      await load();
+    } catch(err) {
+      resetSwipeVisuals(q.el);
+      alert('Could not update card: ' + err.message);
+      await load().catch(()=>{});
+    } finally { busy = false; }
+  }, true);
+
   const begin = (target, x, y, id, source, pointerType) => {
     if (p || busy || target.closest('button,textarea,a')) return false;
     const card = target.closest('.card');
@@ -681,10 +790,10 @@ async function animateCardAction(el, direction) {
 
     if (p?.type==='cardswipe') {
       const width=p.el.getBoundingClientRect().width;
-      const max=Math.min(132,Math.max(96,width*.36));
+      const max=Math.min(110,Math.max(88,width*.36));
       const shown=Math.max(-max,Math.min(max,dx));
       const progress=Math.min(1,Math.abs(shown)/max);
-      const commitAt=.82;
+      const commitAt=.40;
       const ready=progress>=commitAt;
       if (ready && !p.ready && p.pointerType!=='mouse') navigator.vibrate?.(12);
       p.ready=ready;
@@ -692,6 +801,7 @@ async function animateCardAction(el, direction) {
       const inner=p.el.querySelector('.cardInner');
       if(inner) inner.style.transform=`translateX(${shown}px)`;
       p.el.style.setProperty('--swipe-progress',progress.toFixed(3));
+      p.el.style.setProperty('--swipe-button-width',max+'px');
       const reveal=p.el.querySelector('.cardSwipeReveal');
       if(reveal) reveal.style.background=swipeColor(shown>=0?1:-1,progress);
       p.el.classList.toggle('swipe-archive',shown>0);
@@ -722,31 +832,13 @@ async function animateCardAction(el, direction) {
     }
     if(q.type==='scroll'||q.type==='boardpan')return;
     if(q.type==='cardswipe'){
-      if(!q.active){p=null;return;}
       suppressClickUntil=Date.now()+500;
-      busy=true;
-      const max=q.maxSwipe || Math.min(132,Math.max(96,q.el.getBoundingClientRect().width*.36));
-      const threshold=max*(q.commitAt || .82);
-      const doArchive=q.dx>=threshold;
-      const doDelete=q.dx<=-threshold;
-      p=null; drag=null;
-      try{
-        if(doArchive){
-          suppressNextCardClickBriefly();
-          const req=api('/api/cards/'+q.id,{method:'PATCH',body:JSON.stringify({archived:1})});
-          await animateCardAction(q.el, 'right'); await req; await load();
-        } else if(doDelete){
-          if(confirm('Permanently delete this card?')){
-            suppressNextCardClickBriefly();
-            const req=api('/api/cards/'+q.id,{method:'DELETE'});
-            await animateCardAction(q.el, 'left'); await req; await load();
-          } else {
-            suppressNextCardClickBriefly(); await snapSwipeBack(q.el);
-          }
-        } else await snapSwipeBack(q.el);
-      }catch(err){
-        console.error('Card swipe action failed',err); alert('Could not update card: '+err.message); await load().catch(()=>{});
-      } finally { busy=false; }
+      const max=q.maxSwipe || 96;
+      if (Math.abs(q.dx) >= max*.40) {
+        revealSwipe(q.el, q.id, q.dx, max);
+      } else {
+        resetSwipeVisuals(q.el);
+      }
       return;
     }
 
@@ -780,6 +872,7 @@ async function animateCardAction(el, direction) {
   // handled separately so delayed capture and browser panning cannot compete.
   document.addEventListener('pointerdown', e => {
     if(e.pointerType==='touch'||e.button!==0||!e.isPrimary)return;
+    handleSwipePress(e.target);
     begin(e.target,e.clientX,e.clientY,e.pointerId,'pointer',e.pointerType);
   });
   document.addEventListener('pointermove', e => {
@@ -803,6 +896,7 @@ async function animateCardAction(el, direction) {
       return;
     }
     if(e.touches.length!==1)return;
+    handleSwipePress(e.target);
     if(busy && e.target.closest('.card,.stackGrab')) {
       if(e.cancelable)e.preventDefault();
       return;
@@ -832,9 +926,11 @@ async function animateCardAction(el, direction) {
   document.addEventListener('contextmenu', e => {
     if(e.target.closest('.card,.stackGrab')||p?.source==='touch')e.preventDefault();
   });
-  window.addEventListener('blur', () => { if(p)cleanup(); });
+  window.addEventListener('blur', () => { if(p)cleanup(); dismissRevealedSwipe(); });
   document.addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || !p) return;
+    if (e.key !== 'Escape') return;
+    if (revealedSwipe) { e.preventDefault(); dismissRevealedSwipe(); }
+    if (!p) return;
     e.preventDefault();
     suppressClickUntil=Date.now()+500;
     cleanup();

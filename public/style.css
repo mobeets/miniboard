@@ -156,8 +156,11 @@
 .cardInner{position:relative;z-index:2;display:flex;align-items:flex-start;gap:7px;padding:9px 10px;background:#fff;transition:transform .16s ease;min-height:100%}
 .card.swiping .cardInner{transition:none}
 .cardText{min-width:0;flex:1}
-.cardSwipeReveal{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-size:12px;font-weight:700;color:white;background:transparent;pointer-events:none}
+.cardSwipeReveal{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:space-between;padding:0;font-size:12px;font-weight:700;color:white;background:transparent;pointer-events:none}
 .swipeDeleteLabel,.swipeArchiveLabel{opacity:0;transform:scale(.88);transition:opacity .08s linear,transform .12s ease;letter-spacing:.01em}
+.cardSwipeReveal .swipeAction{background:transparent;color:white;flex:0 0 var(--swipe-button-width,100px);height:100%;padding:0 6px;border-radius:0;font-size:13px;pointer-events:none;touch-action:manipulation}
+.card.swipe-revealed .swipeAction:not(:disabled){opacity:1;transform:none;pointer-events:auto}
+.card.swipe-revealed .swipeAction:not(:disabled):active{background:#0002}
 .card.swipe-delete .swipeDeleteLabel{opacity:calc(.25 + var(--swipe-progress,0)*.75);transform:scale(calc(.88 + var(--swipe-progress,0)*.12))}
 .card.swipe-archive .swipeArchiveLabel{opacity:calc(.25 + var(--swipe-progress,0)*.75);transform:scale(calc(.88 + var(--swipe-progress,0)*.12))}
 .card.swipe-ready .swipeDeleteLabel,.card.swipe-ready .swipeArchiveLabel{transform:scale(1.08);text-shadow:0 1px 2px rgba(0,0,0,.18)}
@@ -184,3 +187,9 @@
   user-select:none;
 }
 #board.gesture-moving {scroll-snap-type:none;scroll-behavior:auto}
+
+/* Floating, independent undo windows; leave space for the iPhone home indicator. */
+#undoToasts{position:fixed;z-index:1000;inset:auto 12px max(12px,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:7px;pointer-events:none}
+.undoToast{pointer-events:auto;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:9px 10px 9px 16px;min-width:min(260px,100%);max-width:100%;background:#292929;color:#fff;border-radius:10px;box-shadow:0 5px 24px #0003;font-size:14px;font-weight:500}
+.undoToast button{color:#bce7b9;background:#ffffff19;padding:10px 14px;min-height:44px}
+.undoToast button:disabled{opacity:.5}
